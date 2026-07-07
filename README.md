@@ -12,36 +12,8 @@ El proyecto sigue el patrón **MVC (Modelo-Vista-Controlador)** con una arquitec
 
 ### Diagrama de Clases (Resumen Conceptual)
 
-```mermaid
-classDiagram
-    class Brisca {
-        -List~Equipo~ equipos
-        -List~Jugador~ jugadores
-        -Baraja baraja
-        +finalizarPartida()
-        +jugarCarta(String, Carta)
-    }
-    class Jugador {
-        -String nombre
-        -List~Carta~ mano
-        -boolean conectado
-    }
-    class Controlador {
-        -IBrisca juego
-        +jugarCarta(Jugador, Carta)
-        +guardarPartida()
-    }
-    class IVista {
-        <<interface>>
-        +iniciar()
-    }
-    
-    Brisca --|> ObservableRemoto
-    Controlador --|> IControladorRemoto
-    Controlador --> Brisca
-    VistaConsola ..|> IVista
-    VistaGUI ..|> IVista
-```
+Además del diagrama de clases, se puede consultar el [Diagrama Entidad-Relación (DER)](DER.png) para entender la persistencia de datos.
+
 
 ## Reglas del Juego Brisca
 
