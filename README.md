@@ -12,7 +12,7 @@ El proyecto sigue el patrón **MVC (Modelo-Vista-Controlador)** con una arquitec
 
 ### Diagrama de Clases (Resumen Conceptual)
 
-Además del diagrama de clases, se puede consultar el [Diagrama Entidad-Relación (DER)](DER.png) para entender la persistencia de datos.
+Se puede consultar el Diagrama de Clases.png para entender la persistencia de datos.
 
 
 ## Reglas del Juego Brisca
