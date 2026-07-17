@@ -48,6 +48,7 @@ public class Controlador implements Observable, IControladorRemoto {
         }
     }
 
+    // LLama al método registrarJugador del modelo remoto para registrar un jugador con el nombre proporcionado. Si ocurre una excepción remota, se lanza una RuntimeException.
     public void registrarJugador(String nombre) {
         try {
             juego.registrarJugador(nombre);
@@ -56,6 +57,7 @@ public class Controlador implements Observable, IControladorRemoto {
         }
     }
 
+    // Llama al metodo getJugadoresRegistrados del modelo remoto para obtener la lista de jugadores registrados. Si ocurre una excepción remota, se imprime la traza del error y se devuelve una lista vacía.
     public List<String> getJugadoresRegistrados() {
         try {
             return juego.getJugadoresRegistrados();
@@ -74,47 +76,31 @@ public class Controlador implements Observable, IControladorRemoto {
 
             if (juego.getBazaActual().getJugadas().size() == juego.getJugadores().size()) {
                 juego.finalizarRonda();
-
-                if (juego.isPartidaTerminada()) {
-                    juego.finalizarPartida();
-                    actualizarRanking();
-                } else {
-                    // Esperar 2 segundos para que todos los clientes vean las cartas y el ganador de la baza
-                    new javax.swing.Timer(2000, e -> {
-                        try {
-                            juego.repartirCartas();
-                            juego.jugarRonda();
-                        } catch (RemoteException ex) {
-                            ex.printStackTrace();
-                        }
-                        ((javax.swing.Timer) e.getSource()).stop();
-                    }).start();
-                }
             }
         } catch (Exception e) {
+            e.printStackTrace();
             notificar(new EstadoEvento(EstadoEvento.Tipo.ERROR, e.getMessage()));
         }
     }
 
-    private void actualizarRanking() {
+    public void sustituirCartaTriunfo(String nombreJugador, Carta cartaMano) {
         try {
-            Equipo equipoGanador = juego.getEquipoGanador();
-
-            List<String> nombres = equipoGanador.getJugadores()
-                    .stream()
-                    .map(Jugador::getNombre)
-                    .toList();
-
-            RegistroRanking registro =
-                    new RegistroRanking(nombres, equipoGanador.calcularPuntos());
-
-            ranking.agregarRegistro(registro);
-            Serializador.guardarRanking(ranking);
-
+            juego.sustituirCartaTriunfo(nombreJugador, cartaMano);
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            notificar(new EstadoEvento(EstadoEvento.Tipo.ERROR, e.getMessage()));
         } catch (RemoteException e) {
             e.printStackTrace();
         }
     }
+
+    public void continuarJuego() {
+        try {
+            juego.avanzarRonda();
+        } catch (RemoteException ex) {
+            ex.printStackTrace();
+        }
+    }
+
 
     public boolean hayPartidaActiva() {
         return juego != null;
@@ -136,6 +122,8 @@ public class Controlador implements Observable, IControladorRemoto {
     public void guardarPartida() {
         try {
             juego.guardarPartida();
+        } catch (IllegalStateException e) {
+            notificar(new EstadoEvento(EstadoEvento.Tipo.ERROR, e.getMessage()));
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -189,11 +177,15 @@ public class Controlador implements Observable, IControladorRemoto {
 
     public List<Jugada> getJugadas() {
         try {
-            return juego.getBazaActual().getJugadas();
+            Baza baza = juego.getBazaActual();
+            if (baza == null) {
+                return new ArrayList<>();
+            }
+            return baza.getJugadas();
         } catch (RemoteException e) {
             e.printStackTrace();
         }
-        return null;
+        return new ArrayList<>();
     }
 
     public List<Jugador> getJugadores() {
@@ -349,9 +341,34 @@ public class Controlador implements Observable, IControladorRemoto {
         return new ArrayList<>();
     }
 
+    public boolean isPartidaEnCurso() {
+        try {
+            return juego.isPartidaEnCurso();
+        } catch (RemoteException e) {
+            e.printStackTrace();
+        }
+        return false;
+    }
+
+    public void desregistrarJugador(String nombre) {
+        try {
+            juego.desregistrarJugador(nombre);
+        } catch (RemoteException e) {
+            e.printStackTrace();
+        }
+    }
+
     public void confirmarPresencia(String nombre) {
         try {
             juego.confirmarPresencia(nombre);
+        } catch (RemoteException e) {
+            e.printStackTrace();
+        }
+    }
+
+    public void retirarPresencia(String nombre) {
+        try {
+            juego.retirarPresencia(nombre);
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -366,10 +383,37 @@ public class Controlador implements Observable, IControladorRemoto {
         return false;
     }
 
+    public void enviarSenia(UUID emisorId, TipoSenia tipo) {
+        try {
+            juego.enviarSenia(new Senia(emisorId, tipo));
+        } catch (RemoteException e) {
+            e.printStackTrace();
+        }
+    }
+
+    public boolean sonCompanieros(UUID id1, UUID id2) {
+        if (id1 == null || id2 == null || id1.equals(id2)) return false;
+        try {
+            for (Equipo eq : juego.getEquipos()) {
+                List<Jugador> js = eq.getJugadores();
+                boolean tiene1 = js.stream().anyMatch(j -> j.getId().equals(id1));
+                boolean tiene2 = js.stream().anyMatch(j -> j.getId().equals(id2));
+                if (tiene1 && tiene2) return true;
+            }
+        } catch (RemoteException e) {
+            e.printStackTrace();
+        }
+        return false;
+    }
+
     @Override
     public void notificar(EstadoEvento evento) {
         for (Observador observador : observadors){
-            observador.actualizar(evento);
+            try {
+                observador.actualizar(evento);
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
         }
     }
 

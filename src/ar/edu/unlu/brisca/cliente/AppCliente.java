@@ -54,8 +54,16 @@ public class AppCliente {
         c = new Cliente(ip, Integer.parseInt(port), ipServidor, Integer.parseInt(portServidor));
         try {
             c.iniciar(controlador);
+            // Verificar si ya hay una partida en curso
+            if (controlador.isPartidaEnCurso()) {
+                JOptionPane.showMessageDialog(null,
+                    "Ya hay una partida en curso en el servidor. Debe esperar a que finalice.");
+                System.exit(0);
+            }
         } catch (RemoteException | RMIMVCException e) {
-            e.printStackTrace();
+            JOptionPane.showMessageDialog(null,
+                "No se pudo iniciar el cliente. Verifique que el puerto no esté en uso.\n" + e.getMessage());
+            System.exit(1);
         }
 
         // Obtener el nombre del jugador PRIMERO
@@ -92,9 +100,25 @@ public class AppCliente {
                     JOptionPane.ERROR_MESSAGE);
             }
         }
+        
+        // Seleccionar vista
+        String[] vistas = {"GUI", "Consola"};
+        String seleccion = (String) JOptionPane.showInputDialog(
+                null,
+                "Seleccione la vista:",
+                "Tipo de vista",
+                JOptionPane.QUESTION_MESSAGE,
+                null,
+                vistas,
+                vistas[0]
+        );
 
         // Crear la vista CON el nombre ya registrado
-        vista = new VistaGUI(controlador, nombre.trim());
+        if ("Consola".equals(seleccion)) {
+            vista = new ar.edu.unlu.brisca.view.VistaConsolaSwing(controlador, nombre.trim());
+        } else {
+            vista = new VistaGUI(controlador, nombre.trim());
+        }
         vista.iniciar();
     }
 }

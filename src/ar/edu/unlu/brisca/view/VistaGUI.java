@@ -4,6 +4,7 @@ import ar.edu.unlu.brisca.controller.Controlador;
 import ar.edu.unlu.brisca.dto.EquipoDTO;
 import ar.edu.unlu.brisca.dto.JugadorDTO;
 import ar.edu.unlu.brisca.model.*;
+import ar.edu.unlu.brisca.model.enums.Figura;
 import ar.edu.unlu.brisca.model.enums.ModoJuego;
 import ar.edu.unlu.brisca.observer.Observador;
 
@@ -23,6 +24,7 @@ public class VistaGUI implements Observador, IVista{
     private final Controlador controlador;
     private JFrame frame;
     private JPanel panelMesa;
+    private JPanel panelCartasMesa;
     private JPanel panelMano;
     private JPanel panelRaiz;
     private JPanel panelJugadores;
@@ -31,6 +33,7 @@ public class VistaGUI implements Observador, IVista{
     private JLabel lbRonda;
     private JLabel lbTriunfo;
     private JLabel lbTitulo;
+    private JLabel lbEstado;
 
     private static final String MenuPrincipal = "MenuPrincipal";
     private static final String Menu = "Menu";
@@ -39,6 +42,11 @@ public class VistaGUI implements Observador, IVista{
     private ModoJuego modoJuego;
     private UUID miId;
     private String miNombre;
+    private boolean vistaEnMenu = true;
+    
+    private JPanel panelSeniasContenedor;
+    private JComboBox<TipoSenia> comboSenias;
+    private JButton btSustituirTriunfo;
 
     public VistaGUI(Controlador controlador, String miNombre) {
         this.controlador = controlador;
@@ -67,9 +75,16 @@ public class VistaGUI implements Observador, IVista{
     }
 
     private void cerrarAplicacion() {
-        if (controlador.hayPartidaActiva() && !controlador.verificarPartidaTerminada()){
+        if (controlador.isPartidaEnCurso()){
             controlador.guardarPartida();
         }
+        
+        // Retirar presencia y desregistrar del servidor al cerrar
+        if (miNombre != null) {
+            controlador.retirarPresencia(miNombre);
+            controlador.desregistrarJugador(miNombre);
+        }
+
         // Desregistrarse del servidor para limpiar observadores muertos
         controlador.quitarObservadorRemoto();
         if (frame != null) {
@@ -103,6 +118,9 @@ public class VistaGUI implements Observador, IVista{
         lbTitulo.setAlignmentX(Component.CENTER_ALIGNMENT); // Centra el label horizontalmente dentro del BoxLayout.
         lbTitulo.setFont(new Font("Arial", Font.BOLD,26));
 
+        lbEstado = new JLabel(" ");
+        lbEstado.setAlignmentX(Component.CENTER_ALIGNMENT);
+
         JButton btNueva = new JButton("Nueva Partida");
         JButton btCargar = new JButton("Cargar Partida");
         JButton btRanking = new JButton("Ranking (Top 5)");
@@ -121,6 +139,7 @@ public class VistaGUI implements Observador, IVista{
         panel.add(Box.createVerticalGlue()); // Empuja los componentes hacia el centro verticalmente.
 
         panel.add(lbTitulo);
+        panel.add(lbEstado);
         panel.add(Box.createVerticalStrut(30)); // Agrega espacio vertical (20 px).
 
         panel.add(btNueva);
@@ -190,13 +209,13 @@ public class VistaGUI implements Observador, IVista{
 
                 // Verificar si todos los jugadores están conectados
                 if (!controlador.isPartidaCompleta()) {
-                    JOptionPane.showMessageDialog(frame,
-                        "Esperando a que se conecten los demás jugadores.\n" +
-                        "Jugadores requeridos: " + nombresPartida);
+                    lbEstado.setText("Esperando jugadores: " + nombresPartida);
                     return;
                 }
 
                 // Cargar estado visual de la partida
+                vistaEnMenu = false;
+                lbEstado.setText(" ");
                 lbRonda.setText("Ronda: " + controlador.getNumeroRonda());
                 Carta cartaTriunfo = controlador.getCartaTriunfo();
 
@@ -212,6 +231,7 @@ public class VistaGUI implements Observador, IVista{
                 actualizarMesa();
                 actualizarTurno();
                 actualizarPanelJugadores();
+                actualizarVisibilidadSenias();
 
                 cardLayout.show(panelRaiz, Juego);
             }
@@ -377,9 +397,10 @@ public class VistaGUI implements Observador, IVista{
         panelSuperior.add(panelIdentificacion, BorderLayout.CENTER);
 
         // Panel Centro - Mesa -
-        panelMesa = new JPanel();
-        panelMesa.setLayout(new BoxLayout(panelMesa, BoxLayout.Y_AXIS));
+        panelMesa = new JPanel(new BorderLayout());
         panelMesa.setBorder(BorderFactory.createTitledBorder("Mesa"));
+        panelCartasMesa = new JPanel(new FlowLayout(FlowLayout.CENTER));
+        panelMesa.add(panelCartasMesa, BorderLayout.CENTER);
 
         // Panel Inferior - Mano -
         panelMano = new JPanel();
@@ -394,16 +415,104 @@ public class VistaGUI implements Observador, IVista{
 
         // Crear panel inferior
         JPanel panelInferior = new JPanel(new BorderLayout());
-
+        JPanel panelInferiorAcciones = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        panelInferiorAcciones.add(crearPanelSenias());
+        panelInferiorAcciones.add(crearPanelSustitucion());
+        panelInferiorAcciones.add(crearPanelGuardar());
+        
         panelInferior.add(panelMano, BorderLayout.CENTER);
-        panelInferior.add(crearPanelGuardar(), BorderLayout.SOUTH);
+        panelInferior.add(panelInferiorAcciones, BorderLayout.SOUTH);
 
         panel.add(panelSuperior, BorderLayout.NORTH);
         panel.add(panelMesa, BorderLayout.CENTER);
         panel.add(panelJugadores, BorderLayout.EAST);
         panel.add(panelInferior, BorderLayout.SOUTH);
 
+        // Ocultar señas y sustitución inicialmente
+        actualizarVisibilidadSenias();
+        actualizarVisibilidadSustitucion();
+        
         return panel;
+    }
+
+    private JPanel crearPanelSustitucion() {
+        JPanel panel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        btSustituirTriunfo = new JButton("Sustituir Triunfo");
+        btSustituirTriunfo.setVisible(false);
+        btSustituirTriunfo.addActionListener(e -> {
+            Carta cartaSustituta = buscarCartaSustituible();
+            if (cartaSustituta != null && miId != null) {
+                controlador.sustituirCartaTriunfo(miNombre, cartaSustituta);
+            }
+        });
+        panel.add(btSustituirTriunfo);
+        return panel;
+    }
+
+    private Carta buscarCartaSustituible() {
+        if (miId == null) return null;
+        Carta cartaTriunfoActual = controlador.getCartaTriunfo();
+        if (cartaTriunfoActual == null) return null;
+        List<Carta> mano = controlador.getMisCartas(miId);
+        if (mano == null) return null;
+
+        boolean esValor = cartaTriunfoActual.getFigura() == Figura.AS || cartaTriunfoActual.getFigura() == Figura.TRES ||
+                cartaTriunfoActual.getFigura() == Figura.REY || cartaTriunfoActual.getFigura() == Figura.CABALLO ||
+                cartaTriunfoActual.getFigura() == Figura.SOTA;
+        Figura buscada = esValor ? Figura.SIETE : Figura.DOS;
+
+        for (Carta c : mano) {
+            if (c.getPalo() == cartaTriunfoActual.getPalo() && c.getFigura() == buscada) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    private void actualizarVisibilidadSustitucion() {
+        if (btSustituirTriunfo == null) return;
+        btSustituirTriunfo.setVisible(buscarCartaSustituible() != null);
+    }
+
+    private JPanel crearPanelSenias() {
+        panelSeniasContenedor = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        comboSenias = new JComboBox<>(TipoSenia.values());
+        comboSenias.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                    boolean isSelected, boolean cellHasFocus) {
+                super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+                if (value instanceof TipoSenia t) setText(t.getDescripcion());
+                return this;
+            }
+        });
+        JButton btEnviarSenia = new JButton("Enviar Seña");
+        btEnviarSenia.addActionListener(e -> {
+            TipoSenia seleccionada = (TipoSenia) comboSenias.getSelectedItem();
+            if (seleccionada != null && miId != null) {
+                controlador.enviarSenia(miId, seleccionada);
+            }
+        });
+        panelSeniasContenedor.add(new JLabel("Seña:"));
+        panelSeniasContenedor.add(comboSenias);
+        panelSeniasContenedor.add(btEnviarSenia);
+        return panelSeniasContenedor;
+    }
+
+    private void actualizarVisibilidadSenias() {
+        if (panelSeniasContenedor == null || miId == null) return;
+        List<EquipoDTO> equipos = controlador.getEquiposDTO();
+        boolean tieneCompanero = false;
+        if (equipos != null) {
+            for (EquipoDTO eq : equipos) {
+                boolean estoyAqui = eq.getJugadores().stream().anyMatch(j -> j.getId().equals(miId));
+                if (estoyAqui && eq.getJugadores().size() > 1) {
+                    tieneCompanero = true;
+                    break;
+                }
+            }
+        }
+        panelSeniasContenedor.setVisible(tieneCompanero);
     }
 
     private JPanel crearPanelGuardar() {
@@ -412,7 +521,9 @@ public class VistaGUI implements Observador, IVista{
         JButton btGuardarSalir = new JButton("Guardar y salir");
         btGuardarSalir.setPreferredSize(new Dimension(160, 35));
 
-        btGuardarSalir.addActionListener(e -> controlador.guardarPartida());
+        btGuardarSalir.addActionListener(e -> {
+            controlador.guardarPartida();
+        });
 
         panelGuardar.add(btGuardarSalir);
 
@@ -474,12 +585,14 @@ public class VistaGUI implements Observador, IVista{
                 "Conectados: " + conectados.size() + ". Requeridos: " + modoJuego.getCantidadJugadores());
             return;
         }
+        miId = null;
         controlador.crearPartida(modoJuego, conectados);
     }
 
     // Es como el elecciónCarta() de la vistaConsola
     private void actualizarMano(){
         panelMano.removeAll(); // Elimina todos los componentes del panel
+        System.out.println("[actualizarMano] miId=" + miId);
 
         if (miId == null){ // Validación: Si aún no tenemos nuestro ID, no podemos pedir cartas
             panelMano.revalidate();
@@ -487,31 +600,38 @@ public class VistaGUI implements Observador, IVista{
             return;
         }
 
-        // PEDIMOS LAS CARTAS SEGURAS AL CONTROLADOR
-        List<Carta> misCartas = controlador.getMisCartas(this.miId);
+        try {
+            // PEDIMOS LAS CARTAS SEGURAS AL CONTROLADOR
+            List<Carta> misCartas = controlador.getMisCartas(this.miId);
+            System.out.println("[actualizarMano] cartas=" + (misCartas != null ? misCartas.size() : "null"));
 
-        for (Carta carta : misCartas){
+            if (misCartas != null) {
+                for (Carta carta : misCartas){
+                    ImageIcon icon = iconEscalado(
+                            carta.getRutaImagen(),
+                            120,
+                            180
+                    );
+                    JButton btCarta = new JButton(icon);
 
-            ImageIcon icon = iconEscalado(
-                    carta.getRutaImagen(),
-                    120,
-                    180
-            );
-            JButton btCarta = new JButton(icon);
+                    btCarta.setText("");
+                    btCarta.setBorderPainted(false);
+                    btCarta.setContentAreaFilled(false);
 
-            btCarta.setText("");
-            btCarta.setBorderPainted(false);
-            btCarta.setContentAreaFilled(false);
+                    btCarta.addActionListener(new ActionListener() {
+                        @Override
+                        public void actionPerformed(ActionEvent e) {
+                            // Enviamos el UUID para jugar de manera segura
+                            controlador.jugarCarta(miId, carta); 
+                        }
+                    });
 
-            btCarta.addActionListener(new ActionListener() {
-                @Override
-                public void actionPerformed(ActionEvent e) {
-                    // Enviamos el UUID para jugar de manera segura
-                    controlador.jugarCarta(miId, carta); 
+                    panelMano.add(btCarta); // El botón pasa a formar parte de la interfaz
                 }
-            });
-
-            panelMano.add(btCarta); // El botón pasa a formar parte de la interfaz
+            }
+        } catch (Exception ex) {
+            System.out.println("[actualizarMano] EXCEPCION: " + ex);
+            ex.printStackTrace();
         }
 
         panelMano.revalidate(); // recalcula el layout
@@ -519,40 +639,56 @@ public class VistaGUI implements Observador, IVista{
     }
 
     private void actualizarMesa(){
-        panelMesa.removeAll();
+        panelCartasMesa.removeAll();
 
-        for (Jugada jugada : controlador.getJugadas()){
+        List<Jugada> jugadas = controlador.getJugadas();
+        
+        if (jugadas != null) {
+            for (Jugada jugada : jugadas) {
+                try {
+                    ImageIcon icon = iconEscalado(
+                            jugada.getCarta().getRutaImagen(),
+                            100,
+                            150
+                    );
 
-            ImageIcon icon = iconEscalado( // Obtiene la imagen de la carta jugada y la escala a tamaño 100x150 píxeles.
-                    jugada.getCarta().getRutaImagen(),
-                    100,
-                    150
-            );
+                    JPanel panelCarta = new JPanel();
+                    panelCarta.setLayout(new BorderLayout());
+                    panelCarta.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
 
-            // Panel contenedor de cada carta
-            JPanel panelCarta = new JPanel(); // Crea un panel contenedor para representar una carta en la mesa.
-            panelCarta.setLayout(new BorderLayout()); // Define que ese panel usará BorderLayout
-            panelCarta.setBorder(BorderFactory.createEmptyBorder(5,10,5,10)); // Agrega márgenes internos (espaciado) alrededor del panel.
+                    JLabel lbNombreJugador = new JLabel(
+                            jugada.getJugador().getNombre(),
+                            SwingConstants.CENTER
+                    );
+                    lbNombreJugador.setFont(lbNombreJugador.getFont().deriveFont(Font.BOLD));
 
-            // Nombre del jugador
-            JLabel lbNombreJugador = new JLabel( // Crea un JLabel con el nombre del jugador que hizo esa jugada. Lo centra H
-                    jugada.getJugador().getNombre(),
-                    SwingConstants.CENTER
-            );
-            lbNombreJugador.setFont(lbNombreJugador.getFont().deriveFont(Font.BOLD)); // Pone el texto del nombre en negrita.
+                    JLabel lbCarta = new JLabel(icon);
+                    lbCarta.setHorizontalAlignment(SwingConstants.CENTER);
 
-            // Imagen de la carta
-            JLabel lbCarta = new JLabel(icon);
-            lbCarta.setHorizontalAlignment(SwingConstants.CENTER); // Centra la imagen dentro del label.
+                    panelCarta.add(lbNombreJugador, BorderLayout.NORTH);
+                    panelCarta.add(lbCarta, BorderLayout.CENTER);
 
-            panelCarta.add(lbNombreJugador, BorderLayout.NORTH); // Agrega el nombre del jugador en la parte superior del panel.
-            panelCarta.add(lbCarta, BorderLayout.CENTER); // Agrega la carta en el centro del panel.
-
-            panelMesa.add(panelCarta);
+                    panelCartasMesa.add(panelCarta);
+                } catch (Exception ex) {
+                    System.out.println("[actualizarMesa] EXCEPCION en carta: " + ex);
+                    ex.printStackTrace();
+                }
+            }
         }
-
+        
+        panelCartasMesa.revalidate();
+        panelCartasMesa.repaint();
         panelMesa.revalidate();
         panelMesa.repaint();
+        if (frame != null) {
+            frame.revalidate();
+            frame.repaint();
+        }
+
+        System.out.println("[actualizarMesa] componentes tras loop=" + panelCartasMesa.getComponentCount()
+            + " panelMesa.isShowing()=" + panelMesa.isShowing()
+            + " panelCartasMesa.isShowing()=" + panelCartasMesa.isShowing()
+            + " frame.isVisible()=" + (frame != null ? frame.isVisible() : "null"));
     }
 
     private void actualizarTurno(){
@@ -654,7 +790,7 @@ public class VistaGUI implements Observador, IVista{
         banner.setBorder(BorderFactory.createEmptyBorder(8,8,8,8));
         banner.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        panelMesa.add(banner); // Agregado al final (debajo)
+        panelMesa.add(banner, BorderLayout.SOUTH);
         panelMesa.revalidate();
         panelMesa.repaint();
 
@@ -670,50 +806,83 @@ public class VistaGUI implements Observador, IVista{
     @Override
     public void actualizar(EstadoEvento evento) {
         SwingUtilities.invokeLater(() -> {
-
-            // Auto-identificación robusta: intentar identificar ID si es null
-            if (miId == null && miNombre != null) {
-                List<EquipoDTO> equipos = controlador.getEquiposDTO();
-                if (equipos != null) {
-                    for (EquipoDTO e : equipos) {
-                        for (JugadorDTO j : e.getJugadores()) {
-                            if (j.getNombre().trim().equalsIgnoreCase(miNombre.trim())) {
-                                this.miId = j.getId();
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
+            System.out.println("[VistaGUI actualizar] tipo=" + evento.getTipo() + " miId=" + miId);
 
             switch (evento.getTipo()) {
 
                 case PARTIDA_CREADA -> {
-                    if (this.miId != null) {
-                        actualizarMano();
+                    miId = null;   // <-- forzar re-resolución, la partida es nueva
+                    List<EquipoDTO> equiposNuevos = controlador.getEquiposDTO();
+                    if (equiposNuevos != null) {
+                        for (EquipoDTO e : equiposNuevos) {
+                            for (JugadorDTO j : e.getJugadores()) {
+                                if (j.getNombre().trim().equalsIgnoreCase(miNombre.trim())) {
+                                    miId = j.getId();
+                                    break;
+                                }
+                            }
+                        }
                     }
+                    vistaEnMenu = false;
                     JOptionPane.showMessageDialog(frame, "Partida creada correctamente.");
                     actualizarPanelJugadores();
+                    actualizarVisibilidadSenias();
                     cardLayout.show(panelRaiz, Juego);
                 }
 
-                case RONDA_INICIADA -> {
+                case PARTIDA_INICIADA -> {
                     lbRonda.setText("Ronda: " + controlador.getNumeroRonda());
-
                     Carta cartaTriunfo = controlador.getCartaTriunfo();
+                    if (cartaTriunfo != null){
+                        ImageIcon icon = iconEscalado(
+                                cartaTriunfo.getRutaImagen(),
+                                80,
+                                120);
+                        lbTriunfo.setIcon(icon);
+                        lbTriunfo.setText("");
+                    }
+                    actualizarMano();
+                    actualizarMesa();
+                    actualizarTurno();
+                    actualizarPanelJugadores();
+                    actualizarVisibilidadSenias();
+                }
 
-                    ImageIcon icon = iconEscalado(
-                            cartaTriunfo.getRutaImagen(),
-                            80,
-                            120);
+                case RONDA_INICIADA -> {
+                    if (miId == null && miNombre != null) {
+                        List<EquipoDTO> equipos = controlador.getEquiposDTO();
+                        if (equipos != null) {
+                            boolean encontrado = false;
+                            for (EquipoDTO e : equipos) {
+                                if (encontrado) break;
+                                for (JugadorDTO j : e.getJugadores()) {
+                                    if (j.getNombre().trim().equalsIgnoreCase(miNombre.trim())) {
+                                        miId = j.getId();
+                                        encontrado = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
 
-                    lbTriunfo.setIcon(icon);
-                    lbTriunfo.setText("");
-
+                    lbRonda.setText("Ronda: " + controlador.getNumeroRonda());
                     actualizarMesa();
                     actualizarMano();
                     actualizarTurno();
                     actualizarPanelJugadores();
+                    actualizarVisibilidadSenias();
+
+                    Carta cartaTriunfo = controlador.getCartaTriunfo();
+                    if (cartaTriunfo != null) {
+                        try {
+                            ImageIcon icon = iconEscalado(cartaTriunfo.getRutaImagen(), 80, 120);
+                            lbTriunfo.setIcon(icon);
+                            lbTriunfo.setText("");
+                        } catch (Exception ex) {
+                            ex.printStackTrace();
+                        }
+                    }
                 }
 
                 case CARTA_JUGADA -> {
@@ -727,13 +896,48 @@ public class VistaGUI implements Observador, IVista{
                     Jugador ganadorBaza = (Jugador) evento.getObject();
                     actualizarMesa();
                     actualizarPanelJugadores();
-                    mostrarBannerTemporal(">> Ganador de la baza: " + ganadorBaza.getNombre(), 2000);
+                    
+                    // Mostrar banner temporal
+                    JLabel banner = new JLabel(">> Ganador de la baza: " + ganadorBaza.getNombre(), SwingConstants.CENTER);
+                    banner.setOpaque(true);
+                    banner.setBackground(Color.YELLOW);
+                    banner.setFont(banner.getFont().deriveFont(Font.BOLD, 16f));
+                    panelMesa.add(banner, BorderLayout.SOUTH);
+                    panelMesa.revalidate();
+                    panelMesa.repaint();
+
+                    // Timer para continuar
+                    Timer timer = new Timer(2000, e -> {
+                        panelMesa.remove(banner);
+                        panelMesa.revalidate();
+                        panelMesa.repaint();
+                        controlador.continuarJuego();
+                    });
+                    timer.setRepeats(false);
+                    timer.start();
                 }
 
                 case JUGADOR_CONECTADO -> {
+                    // Resolver miId si aún no está definido
+                    if (miId == null && miNombre != null) {
+                        List<EquipoDTO> equipos = controlador.getEquiposDTO();
+                        if (equipos != null) {
+                            for (EquipoDTO eq : equipos) {
+                                for (JugadorDTO j : eq.getJugadores()) {
+                                    if (j.getNombre().trim().equalsIgnoreCase(miNombre.trim())) {
+                                        miId = j.getId();
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // Si se conectó otro jugador y ahora la partida está completa,
-                    // intentar mostrar el tablero
+                    // mostrar el tablero solo si ya tenemos miId
                     if (controlador.isPartidaCompleta() && miId != null) {
+                        vistaEnMenu = false;
+                        lbEstado.setText(" ");
                         lbRonda.setText("Ronda: " + controlador.getNumeroRonda());
                         Carta cartaTriunfo = controlador.getCartaTriunfo();
                         if (cartaTriunfo != null){
@@ -748,15 +952,18 @@ public class VistaGUI implements Observador, IVista{
                         actualizarMesa();
                         actualizarTurno();
                         actualizarPanelJugadores();
+                        actualizarVisibilidadSenias();
                         cardLayout.show(panelRaiz, Juego);
                     }
                 }
 
                 case PARTIDA_PAUSADA -> {
                     JOptionPane.showMessageDialog(frame,
-                        "La partida fue guardada por otro jugador. Volviendo al menú.");
+                        "La partida fue guardada. Volviendo al menú.");
+                    vistaEnMenu = true;
+                    lbEstado.setText(" ");
                     cardLayout.show(panelRaiz, MenuPrincipal);
-                    panelMesa.removeAll();
+                    panelCartasMesa.removeAll();
                     panelMano.removeAll();
                     deshabilitarMano();
                     panelMesa.revalidate();
@@ -764,6 +971,16 @@ public class VistaGUI implements Observador, IVista{
                     panelMano.revalidate();
                     panelMano.repaint();
                     modoJuego = null;
+                    miId = null;
+
+                    // Re-registrar al jugador de forma automática tras pausar
+                    if (miNombre != null) {
+                        try {
+                            controlador.registrarJugador(miNombre);
+                        } catch (Exception e) {
+                            e.printStackTrace();
+                        }
+                    }
                 }
 
                 case PARTIDA_FINALIZADA -> {
@@ -777,9 +994,10 @@ public class VistaGUI implements Observador, IVista{
                             JOptionPane.INFORMATION_MESSAGE
                     );
 
+                    vistaEnMenu = true;
                     cardLayout.show(panelRaiz, MenuPrincipal);
 
-                    panelMesa.removeAll();
+                    panelCartasMesa.removeAll();
                     panelMano.removeAll();
                     deshabilitarMano();
 
@@ -789,16 +1007,44 @@ public class VistaGUI implements Observador, IVista{
                     panelMano.repaint();
 
                     modoJuego = null;
-                }
+                    miId = null;
+                    lbEstado.setText(" ");
 
-                case ERROR -> {
-                    JOptionPane.showMessageDialog(
-                            frame,
-                            evento.getObject().toString(),
-                            "Error",
-                            JOptionPane.ERROR_MESSAGE
-                    );
+                    // Re-registrar al jugador de forma automática para la nueva sesión
+                    if (miNombre != null) {
+                        try {
+                            controlador.registrarJugador(miNombre);
+                        } catch (Exception e) {
+                            e.printStackTrace();
+                        }
+                    }
                 }
+case SENIA -> {
+    Senia senia = (Senia) evento.getObject();
+    if (controlador.sonCompanieros(miId, senia.getEmisorId())) {
+        mostrarBannerTemporal(">> Tu compañero indica: " + senia.getTipo().getDescripcion(), 4000);
+    }
+}
+
+case CARTA_TRIUNFO_SUSTITUIDA -> {
+    Carta nuevaCartaTriunfo = (Carta) evento.getObject();
+    if (nuevaCartaTriunfo != null) {
+        ImageIcon icon = iconEscalado(nuevaCartaTriunfo.getRutaImagen(), 80, 120);
+        lbTriunfo.setIcon(icon);
+        lbTriunfo.setText("");
+    }
+    actualizarMano();
+    actualizarVisibilidadSustitucion();
+}
+
+case ERROR -> {
+    JOptionPane.showMessageDialog(
+            frame,
+            evento.getObject().toString(),
+            "Error",
+            JOptionPane.ERROR_MESSAGE
+    );
+}
             }
         });
     }

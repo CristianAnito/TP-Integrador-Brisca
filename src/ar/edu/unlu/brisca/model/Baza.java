@@ -1,7 +1,6 @@
 package ar.edu.unlu.brisca.model;
 
 import ar.edu.unlu.brisca.model.enums.Palo;
-
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -14,6 +13,7 @@ public class Baza implements Serializable {
 
     // La Baza inicia vacía; las cartas se agregan durante la ronda para mantener encapsulamiento.
 
+    // Calcula los puntos de la baza sumando los puntos de cada carta jugada.
     public int calcularPuntos(){
         int puntos = 0;
         for (Jugada jugada : jugadas){
@@ -22,6 +22,7 @@ public class Baza implements Serializable {
         return puntos;
     }
 
+    // Agrega una jugada a la baza, verificando que no sea nula.
     public void agregarJugada(Jugada jugada){
         if (jugada == null) {
             throw new IllegalArgumentException("La jugada no puede ser nula.");
@@ -29,6 +30,7 @@ public class Baza implements Serializable {
         jugadas.add(jugada);
     }
 
+    // Devuelve el palo de la carta de salida.
     public Palo getPaloSalida() {
         if (jugadas.isEmpty()) {
             throw new IllegalStateException("La baza está vacía.");
@@ -36,10 +38,12 @@ public class Baza implements Serializable {
         return jugadas.getFirst().getCarta().getPalo();
     }
 
+    // Verifica si la baza está vacía.
     public boolean isVacia(){
         return jugadas.isEmpty();
     }
 
+    // Determina el jugador ganador de la baza según las reglas del juego, considerando el palo de triunfo y el palo de salida.
     public Jugador getGanador(Palo paloTriunfo){
         if (jugadas.isEmpty()) {
             throw new IllegalStateException("No se puede calcular ganador de una baza vacía.");
@@ -53,13 +57,14 @@ public class Baza implements Serializable {
             Carta actual = jugadas.get(i).getCarta(); // Tomo la segunda carta de la baza para poder realizar la comparacion
 
             if(leGana(actual, cartaGanadora, paloSalida, paloTriunfo)){
-                cartaGanadora = actual; // Si la carta actual es la ganadora, remlazo
+                cartaGanadora = actual; // Si la carta actual es la ganadora, remplazo
                 jugador = jugadas.get(i).getJugador(); // Tomo al jugador de la carta ganadora
             }
         }
         return jugador;
     }
 
+    // Verifica si la carta actual le gana a la carta ganadora según las reglas del juego, considerando el palo de salida y el palo de triunfo.
     private boolean leGana(Carta actual, Carta cartaGanadora, Palo paloSalida, Palo paloTriunfo){
 
         // Regla 1: triunfo
@@ -78,6 +83,7 @@ public class Baza implements Serializable {
         return false;
     }
 
+    // Devuelve una lista inmodificable de las jugadas realizadas en la baza.
     public List<Jugada> getJugadas() {
         return Collections.unmodifiableList(jugadas);
     }

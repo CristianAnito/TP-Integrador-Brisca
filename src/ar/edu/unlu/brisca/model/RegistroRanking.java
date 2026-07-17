@@ -9,6 +9,7 @@ public class RegistroRanking implements Serializable {
     private int puntos;
     private LocalDateTime fecha;
 
+    // Constructor de la clase RegistroRanking que inicializa los nombres de los jugadores, los puntos obtenidos y la fecha de creación del registro. La fecha se establece automáticamente al momento de la creación del objeto.
     public RegistroRanking(List<String> nombreJugadores, int puntos) {
         this.nombreJugadores = nombreJugadores;
         this.puntos = puntos;

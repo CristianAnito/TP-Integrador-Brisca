@@ -15,7 +15,8 @@ public class EstadoEvento implements Serializable {
         ERROR,
         JUGADOR_DESCONECTADO,
         JUGADOR_CONECTADO,
-        CARTA_TRIUNFO_SUSTITUIDA
+        CARTA_TRIUNFO_SUSTITUIDA,
+        SENIA
     }
 
     private final Tipo tipo;

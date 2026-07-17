@@ -9,7 +9,7 @@ public class Ranking implements Serializable {
     private List<RegistroRanking> top5 = new ArrayList<>();
 
     public void agregarRegistro(RegistroRanking registro){
-        top5.add(registro);
+        top5.add(registro); // Agrego el registro a la lista de top5
         top5.sort((a,b) -> Integer.compare(b.getPuntos(), a.getPuntos())); // Ordeno de mayor a menor
 
         if (top5.size() > 5){

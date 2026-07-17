@@ -2,8 +2,6 @@ package ar.edu.unlu.brisca.model;
 
 import ar.edu.unlu.brisca.model.enums.Figura;
 import ar.edu.unlu.brisca.model.enums.Palo;
-
-import java.io.Serial;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -25,10 +23,12 @@ public class Baraja implements Serializable {
         }
     }
 
+    // Baraja las cartas del mazo.
     public void barajar(){
         Collections.shuffle(cartas);
     }
 
+    // Roba una carta del mazo, eliminándola de la lista de cartas disponibles. Si no quedan cartas, lanza una excepción.   
     public Carta robarCarta(){
         if (cartas.isEmpty()){
             throw new IllegalStateException("No quedan cartas por repartir.");

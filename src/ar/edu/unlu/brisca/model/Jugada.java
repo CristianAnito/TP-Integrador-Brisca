@@ -8,6 +8,7 @@ public class Jugada implements Serializable {
     private Jugador jugador;
     private Carta carta;
 
+    // Constructor de la clase Jugada que inicializa el jugador y la carta asociada a la jugada. Lanza una excepción si alguno de los parámetros es nulo.
     public Jugada(Jugador jugador, Carta carta) {
         if (jugador == null || carta == null) {
             throw new IllegalArgumentException("Jugador y carta no pueden ser nulos");

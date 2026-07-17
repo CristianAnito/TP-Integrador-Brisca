@@ -2,7 +2,6 @@ package ar.edu.unlu.brisca.model;
 
 import java.io.Serializable;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
@@ -35,6 +34,7 @@ public class Jugador implements Serializable {
         this.conectado = conectado;
     }
 
+    // Recibe una carta y la agrega a la mano del jugador, verificando que no sea nula.
     public void recibirCarta(Carta carta){
         if (carta == null){
             throw new IllegalArgumentException("La carta no puede ser nula.");
@@ -46,6 +46,7 @@ public class Jugador implements Serializable {
         return nombre;
     }
 
+    // Se juega una carta de la mano del jugador, eliminándola de la lista de cartas disponibles. Lanza excepciones si la carta no está en la mano o si la mano está vacía.
     public void jugarCarta(Carta carta){
         if (mano.isEmpty()){
             throw new IllegalStateException("El jugador no tiene cartas para jugar.");
@@ -80,5 +81,3 @@ public class Jugador implements Serializable {
         return nombre.hashCode();
     }
 }
-
-// El modelo valida invariantes del dominio para evitar estados inválidos, independientemente de cómo sea utilizada la vista o el controlador.

@@ -16,6 +16,7 @@ public class Equipo implements Serializable {
         this.numero = numero;
     }
 
+    // Agrega un jugador al equipo, verificando que no sea nulo y que no esté ya presente en el equipo.
     public void agregarJugador(Jugador jugador){
         if (jugador == null){
             throw new IllegalArgumentException("El jugador no puede ser nulo.");
@@ -27,6 +28,7 @@ public class Equipo implements Serializable {
         jugadores.add(jugador);
     }
 
+    // Agrega una baza ganada al equipo, verificando que no sea nula y que no esté vacía.
     public void agregarBaza(Baza baza){
         if (baza == null){
             throw new IllegalArgumentException("La baza no puede ser nula.");
@@ -37,6 +39,7 @@ public class Equipo implements Serializable {
         bazasGanadas.add(baza);
     }
 
+    // Calcula los puntos del equipo sumando los puntos de todas las bazas ganadas.
     public int calcularPuntos(){
         int puntos = 0;
         for (Baza baza : bazasGanadas){
